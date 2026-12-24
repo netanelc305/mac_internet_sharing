@@ -1,12 +1,29 @@
 # Mac Internet Sharing
 
-A Python CLI tool to manage internet sharing on macOS.
+A Python CLI tool to share your computer's internet with iPhones and iPads over USB, on macOS and Linux.
 
 ## Installation
 
 ```bash
 pipx install mac-internet-sharing
 ```
+
+### Linux
+
+Sharing is done by NetworkManager, through one `misha-<udid>` profile per device. It requires:
+
+- NetworkManager as the manager of your network, and `dnsmasq`
+- the `cdc_ncm` kernel module, with support for Apple devices (Linux 6.12 has it, 6.8 does not). Some minimal
+  installations package it separately, e.g. in `kernel-modules` on Fedora
+- `usbmuxd`, set to expose the tethering interface of the device. Run `sudo systemctl edit usbmuxd`, add the following,
+  then replug the device:
+  ```ini
+  [Service]
+  Environment=USBMUXD_DEFAULT_DEVICE_MODE=3
+  ```
+
+The internet connection being shared is always the default route, so `-n` is only available on macOS.
+`misha status` shows the names and addresses of the devices only when run as root.
 
 ## Usage
 
