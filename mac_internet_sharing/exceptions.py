@@ -25,6 +25,14 @@ class SCPreferencesError(MacInternetSharingException):
     """ Raised when a SystemConfiguration call fails. """
 
 
+class NetworkManagerError(MacInternetSharingException):
+    """ Raised when an `nmcli` call fails. """
+
+
+class MissingDependencyError(MacInternetSharingException):
+    """ Raised when a required program is not installed. """
+
+
 class DeviceNotFoundError(MacInternetSharingException):
     """ Raised when the device with the specified udid is not found. """
     def __init__(self, udid: str):

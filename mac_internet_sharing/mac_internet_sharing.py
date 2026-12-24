@@ -2,16 +2,16 @@ import dataclasses
 import logging
 import re
 import time
-from enum import Enum
 from typing import Optional
 
 from ioregistry.exceptions import IORegistryException
 from ioregistry.ioentry import get_io_services_by_type
 from plumbum import ProcessExecutionError, local
-from rich.console import Console, Group
+from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
+from mac_internet_sharing.common import IDEVICES, POLL_INTERVAL, SharingState, console
 from mac_internet_sharing.dhcpd_leases import LeaseEntry, get_dhcp_leases
 from mac_internet_sharing.exceptions import NotConfiguredError
 from mac_internet_sharing.native_bridge import SCPreferences, get_dynamic_store_value
@@ -23,22 +23,13 @@ NAT_PREFS_NAME = 'mac_internet_sharing'
 NAT_KEY = 'NAT'
 NETWORK_SHARING_STORE_KEY = 'com.apple.NetworkSharing'
 IFCONFIG = local['ifconfig']
-IDEVICES = ['iPhone', 'iPad']
 
 STATE_CHANGE_TIMEOUT = 10
 LEASE_TIMEOUT = 5
-POLL_INTERVAL = 0.2
 
 BRIDGE_MEMBER_PATTERN = re.compile(r'^\s*member:\s+(\S+)', re.MULTILINE)
 
 logger = logging.getLogger(__name__)
-console = Console()
-
-
-class SharingState(Enum):
-    ON = 'ON'
-    OFF = 'OFF'
-    TOGGLE = 'TOGGLE'
 
 
 def get_apple_usb_ethernet_interfaces() -> dict[str, str]:

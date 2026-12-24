@@ -1,4 +1,4 @@
-ioregistry>=0.0.5
+ioregistry>=0.0.5; sys_platform == 'darwin'
 click
 rich
 plumbum

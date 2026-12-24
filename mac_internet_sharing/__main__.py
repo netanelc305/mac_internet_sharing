@@ -8,12 +8,28 @@ from rich.console import Console
 from rich.logging import RichHandler
 
 from mac_internet_sharing.checkbox import checkbox
-from mac_internet_sharing.exceptions import AccessDeniedError, DeviceNotFoundError, NetworkServiceNotFoundError, \
-    NoDeviceConnectedError, NoDeviceSelectedError, NotConfiguredError, SCPreferencesError
-from mac_internet_sharing.mac_internet_sharing import SharingState, configure, console, \
-    get_apple_usb_ethernet_interfaces, set_sharing_state, update_sharing_devices, verify_bridge
-from mac_internet_sharing.network_preference import NetworkService, get_default_route_network_service, \
-    get_network_service_by_name, get_network_services_names
+from mac_internet_sharing.common import SharingState, console
+from mac_internet_sharing.exceptions import AccessDeniedError, DeviceNotFoundError, MissingDependencyError, \
+    NetworkManagerError, NetworkServiceNotFoundError, NoDeviceConnectedError, NoDeviceSelectedError, \
+    NotConfiguredError, SCPreferencesError
+
+IS_MACOS = sys.platform == 'darwin'
+
+if IS_MACOS:
+    from mac_internet_sharing.mac_internet_sharing import configure, get_apple_usb_ethernet_interfaces, \
+        set_sharing_state, update_sharing_devices, verify_bridge
+    from mac_internet_sharing.network_preference import NetworkService, get_default_route_network_service, \
+        get_network_service_by_name, get_network_services_names
+
+    network_option = click.option('-n', '--network', 'network_service_name',
+                                  type=click.Choice(get_network_services_names()))
+else:
+    from mac_internet_sharing.linux_internet_sharing import configure, get_apple_usb_ethernet_interfaces, \
+        set_sharing_state, update_sharing_devices, verify_bridge
+
+    def network_option(command):
+        """ NetworkManager always shares the default route, so there is no network to choose. """
+        return command
 
 CONTEXT_SETTINGS = dict(help_option_names=['-h', '--help'], max_content_width=400)
 
@@ -33,7 +49,9 @@ def plug_n_share(network_service_name: Optional[str], timeout: int = 1) -> None:
 
     # Configure sharing with the initially detected interfaces.
     configure(network_service, list(usb_devices.values()))
-    set_sharing_state(SharingState.ON)
+    if IS_MACOS or usb_devices:
+        # On Linux there is nothing to turn on until a device is connected
+        set_sharing_state(SharingState.ON)
     while True:
         time.sleep(timeout)
         current_usb_devices = get_apple_usb_ethernet_interfaces()
@@ -49,8 +67,10 @@ def plug_n_share(network_service_name: Optional[str], timeout: int = 1) -> None:
         update_sharing_devices(list(usb_devices.values()))
 
 
-def get_network_service(network_service_name: Optional[str]) -> NetworkService:
-    """ Retrieve the network service by name or return the default if none provided. """
+def get_network_service(network_service_name: Optional[str]) -> Optional['NetworkService']:
+    """ Retrieve the network service by name or return the default if none provided. None on Linux. """
+    if not IS_MACOS:
+        return None
     if network_service_name is None:
         network_service = get_default_route_network_service()
         if network_service is not None:
@@ -117,7 +137,7 @@ def cli_status() -> None:
 
 
 @cli.command('configure')
-@click.option('-n', '--network', 'network_service_name', type=click.Choice(get_network_services_names()))
+@network_option
 @click.option('-u', '--udid', 'devices', multiple=True, help='IDevice udid')
 @click.option('-s', '--start', is_flag=True, default=False, help='Auto start sharing')
 def cli_configure(network_service_name: Optional[str] = None,
@@ -135,9 +155,9 @@ def cli_configure(network_service_name: Optional[str] = None,
 
 
 @cli.command('plug-n-share')
-@click.option('-n', '--network', 'network_service_name', type=click.Choice(get_network_services_names()))
+@network_option
 @click.option('-t', '--timeout', default=5, help='Polling interval in seconds.')
-def cli_plug_n_share(network_service_name: Optional[str], timeout: int = 5) -> None:
+def cli_plug_n_share(network_service_name: Optional[str] = None, timeout: int = 5) -> None:
     """ Automatically detect USB devices and update internet sharing. """
     try:
         plug_n_share(network_service_name, timeout)
@@ -165,6 +185,10 @@ def main() -> None:
             logger.error('No network service found for the default route. Specify one using "--network".')
         else:
             logger.error(f'Network service not found: {e.name}')
+    except MissingDependencyError as e:
+        logger.error(f'{e} is required but was not found. Install it and retry.')
+    except NetworkManagerError as e:
+        logger.error(f'NetworkManager error: {e}')
     except SCPreferencesError as e:
         logger.error(f'SystemConfiguration error: {e}')
     sys.exit(1)
